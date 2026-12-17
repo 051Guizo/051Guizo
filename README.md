@@ -6,13 +6,53 @@ Hoje, estudo como aplicar **SQL e Python** a perguntas que surgem na rotina de u
 
 [Vamos conversar no LinkedIn](https://www.linkedin.com/in/guilherme-ribeiro-408445229/)
 
-### Quanto tempo um pedido passa na fila?
+### Do Excel bruto ao tempo de fila por turno
 
-Um pedido pode levar duas horas para sair do centro de distribuição mesmo quando a equipe conclui a separação em poucos minutos. Para entender o atraso, o primeiro passo é distinguir **tempo de espera** de **tempo de processamento**.
+[Ver o script em Python](https://github.com/051Guizo/051Guizo/blob/main/excel-logistica/relatorio.py) · pandas e openpyxl
 
-| Ferramenta | Próximo passo |
-| --- | --- |
-| **SQL** | Cruzar os horários de entrada, início e conclusão de cada etapa por pedido. |
-| **Python** | Identificar registros incompletos e comparar os tempos de espera por turno. |
+Quanto tempo um pedido espera até começar a separação? Neste exemplo, o Python lê uma exportação de Excel com duas linhas de título, padroniza os turnos e calcula a diferença entre a entrada na fila e o início da separação.
 
-Pretendo usar dados simulados para investigar em qual etapa a fila mais contribui para o prazo de expedição.
+Dos **7 registros simulados**, 4 entraram no cálculo. O script separou uma duplicata, um pedido sem horário de início e outro com início anterior à entrada. A aba **Revisar** mostra o motivo e a linha de origem de cada ocorrência.
+
+| Turno | Pedidos válidos | Espera média | Maior espera |
+| --- | ---: | ---: | ---: |
+| Manhã | 2 | 15 min | 20 min |
+| Tarde | 2 | 40 min | 50 min |
+
+Na amostra, a espera média foi **25 minutos maior à tarde**. Para investigar a causa, o próximo passo seria comparar o volume de pedidos e a equipe disponível em cada faixa horária.
+
+<details>
+<summary><strong>Como o Python transforma os dados e como executar</strong></summary>
+
+O pedido `001` entra às 08:00 e começa a separação às 08:10. O script mantém os zeros do código, transforma ` manhã ` em `Manhã` e registra 10 minutos de espera.
+
+```python
+# O cabeçalho está na terceira linha da primeira aba.
+bruto = pd.read_excel(entrada, header=2, dtype=str, keep_default_na=False)
+tabelas = tratar(bruto)
+```
+
+Dentro de `tratar`, após converter as datas, o cálculo usa o intervalo completo, inclusive quando o pedido atravessa a meia-noite.
+
+```python
+base["fila_min"] = (base["início"] - base["entrada"]).dt.total_seconds() / 60
+```
+
+**Para reproduzir**, baixe o arquivo `relatorio.py` em uma pasta vazia. Com Python 3.11, execute nessa pasta:
+
+```bash
+python -m pip install pandas==2.2.3 openpyxl==3.1.5
+python relatorio.py --demo
+```
+
+A demonstração cria `relatorio_bruto.xlsx` e gera `relatorio_tratado.xlsx` com as abas **Resumo**, **Pedidos** e **Revisar**.
+
+**Para usar outra exportação**, mantenha na linha 3 as colunas Pedido, Turno, Entrada e Início. Use códigos em texto, turnos Manhã, Tarde ou Noite e datas com hora no formato `DD/MM/AAAA HH:MM`. O exemplo pressupõe uma entrada na fila por pedido. Registros válidos com o mesmo código e horários divergentes vão para revisão.
+
+```bash
+python relatorio.py minha_exportacao.xlsx --saida analise.xlsx
+```
+
+O arquivo de saída precisa ter um nome novo. Mantenha dados operacionais reais fora do repositório público.
+
+</details>
