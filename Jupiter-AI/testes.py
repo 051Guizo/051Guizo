@@ -50,7 +50,7 @@ class Suite(unittest.TestCase):
         self.assertIn(("Título\n","head"),out)
 
     def test_app(self):
-        for name in ("Frame","Button","Label","Text","Scrollbar","Listbox"):
+        for name in ("Canvas","Frame","Button","Label","Text","Scrollbar","Listbox"):
             self.stack.enter_context(patch.object(j.tk,name,side_effect=lambda *a,**k: MagicMock()))
         http=self.stack.enter_context(patch.object(j.http.client,"HTTPConnection"))
         self.stack.enter_context(patch.object(j.threading,"Thread",Sync))
@@ -67,6 +67,30 @@ class Suite(unittest.TestCase):
         a=j.App(root)
         a.poll()
         self.assertTrue(a.ready)
+        self.assertTrue(a.on_home)
+        a.entry.get.return_value=""
+        from types import SimpleNamespace
+        for width,height in [(660,550),(1312,910),(800,640)]:
+            a.sky.reset_mock()
+            a.paint_home(SimpleNamespace(width=width,height=height))
+            self.assertTrue(a.sky.create_text.called)
+            for b in [a.begin,a.resume,*a.shortcuts]:
+                layout=b.place.call_args.kwargs
+                self.assertLessEqual(layout['width']+layout['x'],width)
+                self.assertLessEqual(layout['height']/2+layout['y'],height)
+        a.continue_chat()
+        self.assertFalse(a.on_home)
+        self.assertEqual(a.history,self.old)
+        a.show_home()
+        a.launch(a.prompts[0][1])
+        a.entry.insert.assert_called_with("1.0",a.prompts[0][1])
+        self.assertFalse(a.on_home)
+        self.assertEqual(len(a.store.rows()),1)
+        a.entry.get.return_value="rascunho"
+        a.show_home()
+        a.entry.delete.reset_mock()
+        a.continue_chat()
+        a.entry.delete.assert_not_called()
         a.resize(610)
         self.assertFalse(a.visible)
         a.toggle()

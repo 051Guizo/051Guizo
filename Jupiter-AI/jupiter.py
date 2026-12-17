@@ -160,9 +160,9 @@ class App:
             f.pack(fill="x",padx=px(10),pady=px(3))
             return f
 
-        top=line(root)
+        top=self.top=line(root)
         btn(top,"☰",self.toggle)
-        tk.Label(top,text="Júpiter",font=("Segoe UI",17,"bold"),bg=BG,fg=GREEN).pack(side="left",padx=px(8))
+        self.home_btn=btn(top,"⌂  Início",self.show_home)
         btn(top,"⚙",self.updates.open,"right")
         self.new=btn(top,"+ Nova conversa",lambda:self.select(None),"right",True)
         btn(top,"A+",lambda:self.zoom(1),"right")
@@ -171,7 +171,7 @@ class App:
         self.body.pack(fill="both",expand=True)
         self.side=tk.Frame(self.body,bg=PANEL,width=px(255))
         self.side.pack_propagate(False)
-        tk.Label(self.side,text="CONVERSAS",fg=DIM,bg=PANEL,font=("Segoe UI",10,"bold")).pack(anchor="w",padx=px(14),pady=px(12))
+        tk.Label(self.side,text="HISTÓRICO",fg=DIM,bg=PANEL,font=("Segoe UI",10,"bold")).pack(anchor="w",padx=px(14),pady=px(12))
         controls=tk.Frame(self.side,bg=PANEL)
         controls.pack(side="bottom",pady=px(8))
         self.rename_btn=btn(controls,"Renomear",self.rename)
@@ -193,12 +193,14 @@ class App:
         self.title.pack(fill="x",padx=px(16))
         self.hint=tk.Label(self.main,bg=BG,fg=DIM,font=("Segoe UI",9))
         self.hint.pack(side="bottom",pady=px(5))
-        box=tk.Frame(self.main,bg=PANEL)
+        box=tk.Frame(self.main,bg=PANEL,highlightthickness=1,highlightbackground="#345850")
         box.pack(side="bottom",fill="x",padx=px(12),pady=px(4))
-        self.submit=btn(box,"Enviar",self.send,"right",True)
+        self.submit=btn(box,"Enviar  ↑",self.send,"right",True)
         self.entry=tk.Text(box,height=3,bg=PANEL,fg=TEXT,insertbackground=GREEN,wrap="word",
                            bd=0,padx=px(12),pady=px(8),undo=True)
         self.entry.pack(fill="x",expand=True)
+        self.entry.bind("<FocusIn>",lambda e:box.config(highlightbackground=GREEN))
+        self.entry.bind("<FocusOut>",lambda e:box.config(highlightbackground="#345850"))
         self.entry.bind("<Return>",self.enter)
         area=tk.Frame(self.main,bg=BG)
         area.pack(fill="both",expand=True,padx=px(10),pady=px(4))
@@ -208,14 +210,16 @@ class App:
                           spacing2=px(4),yscrollcommand=scroll.set,state="disabled")
         self.chat.pack(fill="both",expand=True)
         scroll.config(command=self.chat.yview)
-        self.chat.tag_configure("user",foreground=DIM,spacing1=px(12),spacing3=px(5))
+        self.chat.tag_configure("user",foreground="#b5ebd4",spacing1=px(16),spacing3=px(5),justify="right",rmargin=px(12))
+        self.chat.tag_configure("question",background="#1c4038",foreground=TEXT,spacing1=px(8),spacing3=px(8),
+                                lmargin1=px(45),lmargin2=px(45),rmargin=px(12),justify="right")
         self.chat.tag_configure("assistant",foreground=GREEN,spacing1=px(12),spacing3=px(5))
         self.chat.tag_configure("code",background="#172d2d",lmargin1=px(10),lmargin2=px(10))
         self.chat.tag_configure("mono",foreground=GREEN,background=PANEL)
         self.chat.tag_configure("quote",foreground=DIM,lmargin1=px(14),lmargin2=px(14))
         self.chat.tag_configure("lang",foreground=GREEN,background="#254340")
         self.chat.tag_configure("head",spacing1=px(6),spacing3=px(3))
-        self.chat.tag_configure("copy",foreground=GREEN,underline=True)
+        self.chat.tag_configure("copy",foreground="#94bdb2",spacing1=px(6),spacing3=px(12))
         self.chat.tag_bind("copy","<Enter>",lambda e:self.chat.config(cursor="hand2"))
         self.chat.tag_bind("copy","<Leave>",lambda e:self.chat.config(cursor="xterm"))
         self.chat.tag_bind("copy","<Button-1>",self.copy_at)
@@ -224,14 +228,160 @@ class App:
             root.bind("<Control-"+key+">",lambda event,d=delta:self.zoom(d))
         root.bind("<Escape>",lambda e:self.stop())
         root.bind("<Control-n>",lambda e:self.select(None))
+        self.build_home()
         self.narrow=None
         self.resize(w)
         root.bind("<Configure>",lambda e:self.resize(e.width) if e.widget==root else None)
         self.refresh()
         self.draw()
+        self.show_home()
         self.start("check")
         root.after(50,self.poll)
         root.after(3000,self.updates.automatic)
+
+    def build_home(self):
+        px=self.px
+        self.on_home=False
+        self.waiting=None
+        self.home=tk.Frame(self.root,bg=BG)
+        self.sky=tk.Canvas(self.home,bg=BG,highlightthickness=0,bd=0)
+        self.sky.place(relwidth=1,relheight=1)
+        self.sky.bind("<Configure>",self.paint_home)
+        self.shortcuts=[]
+        def action(title,command,primary=False):
+            b=tk.Button(self.home,text=title,command=command,cursor="hand2",bd=0,
+                highlightthickness=1,highlightbackground="#294641",highlightcolor=GREEN,
+                relief="flat",bg=GREEN if primary else PANEL,fg=BG if primary else TEXT,
+                activebackground="#acffdb",activeforeground=BG,font=("Segoe UI",11,"bold"))
+            b.bind("<Enter>",lambda e:b.config(bg="#a4f8ce" if primary else "#23433d"))
+            b.bind("<Leave>",lambda e:b.config(bg=GREEN if primary else PANEL))
+            b.bind("<Return>",lambda e:b.invoke())
+            return b
+        self.begin=action("Nova conversa   →",lambda:self.launch(),True)
+        self.resume=action("Continuar conversa",self.continue_chat)
+        self.prefs=action("⚙  Ajustes",self.updates.open)
+        self.prompts=[
+            ("✎   Escrever","Me ajuda a escrever um texto sobre "),
+            ("≡   Organizar","Me ajuda a organizar em etapas o seguinte projeto: "),
+            ("‹/›   Programar","Me ajuda a entender este código e sugere melhorias:\n"),
+        ]
+        for label,prompt in self.prompts:
+            self.shortcuts.append(action(label,lambda s=prompt:self.launch(s)))
+        self.root.bind("<Control-Home>",lambda e:self.show_home())
+
+    def show_home(self):
+        if self.job and self.job.action!="check":
+            self.hint.config(text="Conclua a operação ou interrompa a resposta para voltar ao início.")
+            return
+        self.on_home=True
+        self.top.pack_forget()
+        self.body.pack_forget()
+        self.home.pack(fill="both",expand=True)
+        rows=self.store.rows()
+        self.resume_key=self.key or (rows[0][0] if rows else None)
+        if self.resume_key or self.entry.get("1.0","end-1c").strip():
+            self.resume.config(text="Voltar ao rascunho" if self.entry.get("1.0","end-1c").strip() else "Continuar conversa")
+        else:
+            self.resume.config(text="Como usar")
+        self.begin.focus_set()
+
+    def leave_home(self):
+        self.waiting=None
+        if self.on_home:
+            self.on_home=False
+            self.home.pack_forget()
+            self.top.pack(fill="x",padx=self.px(10),pady=self.px(5))
+            self.body.pack(fill="both",expand=True)
+            self.layout(not self.narrow)
+        self.entry.focus_set()
+
+    def continue_chat(self):
+        if self.entry.get("1.0","end-1c").strip():
+            self.leave_home()
+            return
+        if self.job or not self.resume_key or self.key==self.resume_key:
+            if not self.resume_key and not self.entry.get("1.0","end-1c").strip():
+                messagebox.showinfo("Primeiros passos","Escolhe Nova conversa ou um atalho. Edita o texto e aperta Enter. O menu ☰ mostra o histórico. Usa Início para voltar aqui.")
+                return
+            self.leave_home()
+        else:
+            self.select(self.resume_key)
+
+    def launch(self,prompt=""):
+        if self.job:
+            self.waiting=prompt
+            self.begin.config(text="Aguarde…")
+            return
+        if self.key and self.drafts.get(None,"").strip():
+            if not messagebox.askyesno("Novo chat","Descartar o rascunho de nova conversa?"):
+                return
+            self.drafts.pop(None,None)
+        self.select(None)
+        if not self.on_home and prompt:
+            self.entry.insert("1.0",prompt)
+            self.entry.mark_set("insert","end-1c")
+
+    def paint_home(self,event):
+        c=self.sky
+        c.delete("all")
+        px=self.px
+        w,h=event.width,event.height
+        if w<10 or h<10:
+            return
+        cx=w//2
+        compact=h<px(570) or w<px(660)
+        unit=min(px(1_000)/1000,w/510,h/425)
+        def u(n):
+            return max(1,round(n*unit))
+        def label(x,y,s,size,color=TEXT,bold=False,anchor="center"):
+            c.create_text(x,y,text=s,fill=color,anchor=anchor,
+                font=("Segoe UI",-u(size),"bold" if bold else "normal"))
+        cy=round(h*.25)
+        radius=min(u(72),round(h*.10))
+        import math
+        for i in range(42):
+            x=(i*199+31)%w
+            y=(i*83+9)%max(1,int(h*.385))
+            d=u(1.8) if i%6==0 else 1
+            c.create_oval(x-d,y-d,x+d,y+d,fill="#406b61" if i%4 else "#7bb9a0",outline="")
+        def orbit(start,end,color,width):
+            points=[]
+            for degree in range(start,end+1,4):
+                a=math.radians(degree)
+                x=radius*1.78*math.cos(a)
+                y=radius*.36*math.sin(a)
+                points.extend((cx+x*.96+y*.28,cy-x*.28+y*.96))
+            c.create_line(*points,fill=color,width=width,smooth=True)
+        orbit(180,360,"#468b79",u(2))
+        r=radius
+        c.create_oval(cx-r,cy-r,cx+r,cy+r,outline="",fill="#214f49")
+        for i in range(-r+1,r):
+            a=i/r
+            half=math.sqrt(r*r-i*i)
+            light=.52-.27*a+.09*math.sin(13*a)+.04*math.cos(32*a)
+            color="#%02x%02x%02x"%(int(15+130*light),int(57+180*light),int(61+134*light))
+            c.create_line(cx-half,cy+i,cx+half,cy+i,fill=color)
+        orbit(0,180,"#12342f",u(6))
+        orbit(0,180,"#b0ffdb",u(2))
+        x,y=cx+1.35*r,cy-.82*r
+        c.create_oval(x-u(4),y-u(4),x+u(4),y+u(4),outline="",fill=GREEN)
+        label(u(23),u(28),"J Ú P I T E R    /    "+self.updates.version,12,GREEN,True,"w")
+        self.prefs.place(x=w-u(125),y=u(10),width=u(106),height=u(36))
+        label(cx,h*.435,"Olá, eu sou a Júpiter.",27 if compact else 38,TEXT,True)
+        who=NICK if len(NICK)<=14 else NICK[:13]+"…"
+        label(cx,h*.518,f"Como posso te ajudar hoje, {who}?",16 if compact else 19,DIM)
+        width=min(w-u(44),u(600))
+        gap=u(10)
+        for i,b in enumerate((self.begin,self.resume)):
+            b.place(x=cx-width//2+i*((width+gap)//2),y=round(.634*h),anchor="w",
+                    width=(width-gap)//2,height=min(u(52),round(h*.1)))
+            b.config(font=("Segoe UI",-u(15),"bold"))
+        label(cx,h*.755,"OU ESCOLHE UM PONTO DE PARTIDA",11,DIM,True)
+        for i,b in enumerate(self.shortcuts):
+            b.place(x=cx-width//2+i*((width+gap)//3),y=round(.85*h),anchor="w",
+                    width=(width-2*gap)//3,height=min(u(64),round(h*.11)))
+            b.config(font=("Segoe UI",-u(14),"bold"))
+        label(cx,h*.958,"Conversa local   •   Histórico salvo neste computador",12,"#92b3ab")
 
     def failure(self,kind,exc,tb):
         messagebox.showerror("Júpiter",str(exc))
@@ -315,7 +465,7 @@ class App:
             btn.config(state="disabled" if busy else "normal")
         chat=busy and self.job.action=="chat"
         self.entry.config(state="disabled" if chat else "normal")
-        self.submit.config(text="Parar" if chat else "Enviar",command=self.stop if chat else self.send,
+        self.submit.config(text="Parar" if chat else "Enviar  ↑",command=self.stop if chat else self.send,
                            state="normal" if chat or (self.ready and not busy) else "disabled")
 
     def choose(self,event):
@@ -337,6 +487,7 @@ class App:
             return
         else:
             self.drafts.pop(None,None)
+        self.leave_home()
         self.key=key
         self.store.pref("active",key or "")
         self.history=self.store.read(key)
@@ -384,18 +535,18 @@ class App:
             if tag.startswith("btn_"):
                 self.chat.tag_delete(tag)
         if not self.history:
-            self.write("JÚPITER\n","assistant")
-            self.write(f"Bah, {NICK}! O que vamos fazer hoje?\n")
+            self.write("✦   JÚPITER\n","assistant")
+            self.write("Escreve tua mensagem abaixo. Usa Shift + Enter pra pular uma linha.\n")
         for i,m in enumerate(self.history[-100:]):
             value=m["content"]
             if m["role"]=="user":
                 self.write(NICK.upper()+"\n","user")
-                self.write(value+"\n")
+                self.write(value+"\n","question")
             else:
-                self.write("JÚPITER\n","assistant")
+                self.write("✦   JÚPITER\n","assistant")
                 render(value,self.write)
                 tag=f"btn_{i}"
-                self.write("Copiar resposta",("copy",tag))
+                self.write("⧉  Copiar resposta",("copy",tag))
                 self.write("\n")
         self.chat.config(state="disabled")
         self.chat.see("end")
@@ -419,8 +570,8 @@ class App:
         self.partial=""
         self.chat.config(state="normal")
         self.write(NICK.upper()+"\n","user")
-        self.write(q+"\n")
-        self.write("JÚPITER\n","assistant")
+        self.write(q+"\n","question")
+        self.write("✦   JÚPITER\n","assistant")
         self.chat.config(state="disabled")
         self.chat.see("end")
         self.start("chat",context(self.history,q))
@@ -447,7 +598,7 @@ class App:
             self.job.cancel()
             self.job=None
             self.buttons()
-            self.status.config(text="●  Local    /    "+MODEL)
+            self.status.config(text="●  Local    ·    "+MODEL)
             if self.partial.strip():
                 self.finish(self.partial+"\n\n*Resposta interrompida.*")
             else:
@@ -487,21 +638,28 @@ class App:
                 self.status.config(text=v)
                 continue
             self.job=None
+            self.begin.config(text="Nova conversa   →")
             self.ready=k in ("ready","answer")
             self.check.config(text="Verificar",command=lambda:self.start("check"))
             self.buttons()
             if k=="error":
                 self.draw()
                 self.status.config(text="Confira o Ollama")
-                messagebox.showwarning("Conexão com o Ollama",v)
+                if not self.on_home:
+                    messagebox.showwarning("Conexão com o Ollama",v)
             elif k=="missing":
                 self.status.config(text="Modelo ausente • "+MODEL)
                 self.check.config(text="Baixar modelo",command=lambda:self.start("pull"))
             else:
-                self.status.config(text="●  Local    /    "+MODEL)
+                self.status.config(text="●  Local    ·    "+MODEL)
                 if k=="answer":
                     self.finish(v)
-                self.entry.focus_set()
+                if not self.on_home:
+                    self.entry.focus_set()
+            if self.waiting is not None:
+                requested,self.waiting=self.waiting,None
+                if self.on_home:
+                    self.launch(requested)
 
 if __name__=="__main__":
     # Tell Windows to render at system DPI before creating any Tk window.
