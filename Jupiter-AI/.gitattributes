@@ -1,0 +1,3 @@
+*.py -text
+*.bat -text
+version.json -text
