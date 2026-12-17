@@ -114,6 +114,123 @@ def worker(action, messages, emit, job):
     except Exception as exc:
         emit("error",str(exc))
 
+from functools import lru_cache
+from math import hypot, exp
+
+@lru_cache(maxsize=36)
+def glass_pixels(w,h,primary,hover,pressed,focused):
+    """Superfície em PPM com bordas suavizadas, sem depender de Pillow."""
+    bg=bytes.fromhex(BG[1:])
+    pad=max(2,round(h*.065))
+    radius=h/2-pad
+    base=(91,210,161) if primary else (24,51,50)
+    buf=bytearray()
+    for y in range(h):
+        dy=y+.5-h/2
+        v=(dy+radius)/(2*radius)
+        light=28*exp(-max(0,v)*8)+13*v*v+(9 if hover else 0)-(15 if pressed else 0)
+        for x in range(w):
+            dx=max(abs(x+.5-w/2)-(w-h)/2,0)
+            d=radius-hypot(dx,dy)
+            if d < -2.1:
+                buf.extend(bg)
+                continue
+            u=x/w
+            # Reflexos diagonais em lados opostos da borda.
+            beam=max(0,1-abs(u+.20*v-.23)*3.2)**2
+            rim=max(0,1-abs(u-.74)*3.3)**2
+            shine=(24 if primary else 16)*beam+10*rim*v
+            shine+=max(0,1-abs(v-.14+.10*u)*12)*max(0,1-u*1.7)*18
+            shine+=max(0,1-abs(v-.91)*10)*rim*15
+            edge=max(0,min(1,1.45-d))
+            border=27+max(0,1-v)*33+beam*75+rim*v*74
+            if focused:
+                border+=47
+            glow=light+shine+border*edge
+            opacity=max(0,min(1,d+.5))
+            if focused and -2<d<-.65:
+                glow=95
+                opacity=.48
+            for k,factor in enumerate((.85,1,.98)):
+                val=max(0,min(255,base[k]+glow*factor))
+                buf.append(round(bg[k]+(val-bg[k])*opacity))
+    return f"P6\n{w} {h}\n255\n".encode()+buf
+
+class GlassButton:
+    """Botão em cápsula com clique, foco por Tab e ativação por teclado."""
+    def __init__(self,parent,title,command,primary=False):
+        self.canvas=c=tk.Canvas(parent,bg=BG,bd=0,highlightthickness=0,
+                                takefocus=True,cursor="hand2",width=1,height=1)
+        self.title,self.command,self.primary=title,command,primary
+        self.font=("Segoe UI",-14,"bold")
+        self.width=self.height=0
+        self.hover=self.pressed=self.focused=False
+        self.pending=None
+        c.bind("<Enter>",lambda e:self.change("hover",True))
+        c.bind("<Leave>",lambda e:self.change("hover",False))
+        c.bind("<FocusIn>",lambda e:self.change("focused",True))
+        c.bind("<FocusOut>",lambda e:self.change("focused",False))
+        c.bind("<ButtonPress-1>",self.down)
+        c.bind("<ButtonRelease-1>",self.up)
+        for key in ("<Return>","<space>","<KP_Enter>"):
+            c.bind(key,self.activate)
+
+    def focus_set(self):
+        self.canvas.focus_set()
+
+    def activate(self,event):
+        self.command()
+        return "break"
+
+    def inside(self,event):
+        h,w=self.height,self.width
+        return hypot(max(0,abs(event.x-w/2)-(w-h)/2),event.y-h/2)<=h*.46
+
+    def down(self,event):
+        if self.inside(event):
+            self.focus_set()
+            self.change("pressed",True)
+
+    def up(self,event):
+        fire=self.pressed and self.inside(event)
+        self.change("pressed",False)
+        if fire:
+            self.command()
+
+    def change(self,name,value):
+        setattr(self,name,value)
+        self.schedule()
+
+    def config(self,text=None,font=None):
+        if text is not None:
+            self.title=text
+        if font:
+            self.font=font
+        self.schedule()
+
+    def place(self,**layout):
+        self.width,self.height=layout["width"],layout["height"]
+        self.canvas.place(**layout)
+        self.schedule()
+
+    def schedule(self):
+        if self.height>=12 and self.width>=self.height and self.pending is None:
+            self.pending=self.canvas.after_idle(self.draw)
+
+    def draw(self):
+        self.pending=None
+        w,h=self.width,self.height
+        if h<12 or w<h:
+            return
+        c=self.canvas
+        pixels=glass_pixels(w,h,self.primary,self.hover,self.pressed,self.focused)
+        self.surface=tk.PhotoImage(master=c,data=pixels,format="PPM")
+        c.delete("all")
+        c.create_image(0,0,anchor="nw",image=self.surface)
+        c.create_text(w/2,h/2+int(self.pressed),text=self.title,font=self.font,
+                      fill="#062b21" if self.primary else "#f0fff9")
+
+
 class App:
     def __init__(self, root):
         self.root = root
@@ -249,14 +366,7 @@ class App:
         self.sky.bind("<Configure>",self.paint_home)
         self.shortcuts=[]
         def action(title,command,primary=False):
-            b=tk.Button(self.home,text=title,command=command,cursor="hand2",bd=0,
-                highlightthickness=1,highlightbackground="#294641",highlightcolor=GREEN,
-                relief="flat",bg=GREEN if primary else PANEL,fg=BG if primary else TEXT,
-                activebackground="#acffdb",activeforeground=BG,font=("Segoe UI",11,"bold"))
-            b.bind("<Enter>",lambda e:b.config(bg="#a4f8ce" if primary else "#23433d"))
-            b.bind("<Leave>",lambda e:b.config(bg=GREEN if primary else PANEL))
-            b.bind("<Return>",lambda e:b.invoke())
-            return b
+            return GlassButton(self.home,title,command,primary)
         self.begin=action("Nova conversa   →",lambda:self.launch(),True)
         self.resume=action("Continuar conversa",self.continue_chat)
         self.prefs=action("⚙  Ajustes",self.updates.open)
@@ -339,10 +449,18 @@ class App:
         cy=round(h*.25)
         radius=min(u(72),round(h*.10))
         import math
+        # Halo discreto atrás do planeta, em harmonia com as cápsulas.
+        for i in range(32,0,-1):
+            a=(1-i/32)**2
+            rr=radius*(1+1.15*i/32)
+            color="#%02x%02x%02x"%(11+int(4*a),21+int(36*a),22+int(26*a))
+            c.create_oval(cx-rr,cy-rr,cx+rr,cy+rr,fill=color,outline="")
         for i in range(42):
             x=(i*199+31)%w
             y=(i*83+9)%max(1,int(h*.385))
             d=u(1.8) if i%6==0 else 1
+            if x>w-u(150) and y<u(55):
+                continue
             c.create_oval(x-d,y-d,x+d,y+d,fill="#406b61" if i%4 else "#7bb9a0",outline="")
         def orbit(start,end,color,width):
             points=[]
@@ -366,7 +484,8 @@ class App:
         x,y=cx+1.35*r,cy-.82*r
         c.create_oval(x-u(4),y-u(4),x+u(4),y+u(4),outline="",fill=GREEN)
         label(u(23),u(28),"J Ú P I T E R    /    "+self.updates.version,12,GREEN,True,"w")
-        self.prefs.place(x=w-u(125),y=u(10),width=u(106),height=u(36))
+        self.prefs.place(x=w-u(135),y=u(9),width=u(116),height=u(38))
+        self.prefs.config(font=("Segoe UI",-u(14),"bold"))
         label(cx,h*.435,"Olá, eu sou a Júpiter.",27 if compact else 38,TEXT,True)
         who=NICK if len(NICK)<=14 else NICK[:13]+"…"
         label(cx,h*.518,f"Como posso te ajudar hoje, {who}?",16 if compact else 19,DIM)
@@ -374,12 +493,12 @@ class App:
         gap=u(10)
         for i,b in enumerate((self.begin,self.resume)):
             b.place(x=cx-width//2+i*((width+gap)//2),y=round(.634*h),anchor="w",
-                    width=(width-gap)//2,height=min(u(52),round(h*.1)))
+                    width=(width-gap)//2,height=min(u(50),round(h*.10)))
             b.config(font=("Segoe UI",-u(15),"bold"))
         label(cx,h*.755,"OU ESCOLHE UM PONTO DE PARTIDA",11,DIM,True)
         for i,b in enumerate(self.shortcuts):
             b.place(x=cx-width//2+i*((width+gap)//3),y=round(.85*h),anchor="w",
-                    width=(width-2*gap)//3,height=min(u(64),round(h*.11)))
+                    width=(width-2*gap)//3,height=min(u(45),round(h*.098)))
             b.config(font=("Segoe UI",-u(14),"bold"))
         label(cx,h*.958,"Conversa local   •   Histórico salvo neste computador",12,"#92b3ab")
 

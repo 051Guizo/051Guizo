@@ -1,14 +1,14 @@
 {
-  "version": "1.4.0",
-  "notes": "Nova tela inicial com atalhos para escrever, organizar e programar. Retome conversas e rascunhos. Visual renovado do chat e do campo de mensagem.",
+  "version": "1.4.1",
+  "notes": "Tela inicial com seis botões arredondados, efeito de vidro, foco por teclado e brilho suave atrás do planeta.",
   "files": {
-    "jupiter.py": "25f9b219744ceb0b53fc2b653192f4a3526ec0c6d5a98a9bebb5e48cc5490184",
+    "jupiter.py": "80e2faaa7fc39283c3eadfe7a1fd8b561ebaa5403199e24784d83bdc1bb101eb",
     "conversas.py": "c3679aeec9f9b4d62914450614caf9803a1debbab323f0cd1f9eadd7720b6a84",
     "formato.py": "f94300b48ec4085aa2a2e48ed76221eecf4828e3d2675fc405c1ca68905268de",
     "atualizador.py": "bd95795b307fd80553ca560e543f71007b4c3bebf131d37a5a4b997db11db9eb",
     "painel.py": "377ebe8a69b4e1d2101be80b3acc162ff2ed38ed9702caaededc2fd59df8fa3a",
     "Restaurar.bat": "8b3be6a1b228645c2058687723d2236dd7d0176334f2bb5b27dd5460c9c2090f",
     "Iniciar.bat": "3803c62f4884f4fd13c14cf25231352a099a0d1a2e1c6042aa01a908f180ca40",
-    "testes.py": "575018b9adcd4fea7022fd523f29d7bbc8278e4d9f85a23b802bbf726231561f"
+    "testes.py": "c3c4896575bf961ab6a6b2bc25eb40579fcee3e77268110fcf76380877517027"
   }
 }

@@ -49,6 +49,29 @@ class Suite(unittest.TestCase):
         self.assertIn(("x = 2 ** 3\n","code"),out)
         self.assertIn(("Título\n","head"),out)
 
+    def test_glass(self):
+        from types import SimpleNamespace
+        with patch.object(j.tk,"Canvas"),patch.object(j.tk,"PhotoImage"):
+            cmd=MagicMock()
+            b=j.GlassButton(None,"Ajustes",cmd)
+            b.place(width=116,height=38)
+            b.draw()
+            b.canvas.create_image.assert_called_once()
+            center=SimpleNamespace(x=58,y=19)
+            corner=SimpleNamespace(x=0,y=0)
+            b.down(center)
+            b.up(corner)
+            cmd.assert_not_called()
+            b.down(center)
+            b.up(center)
+            cmd.assert_called_once()
+            self.assertEqual(b.activate(None),"break")
+            self.assertEqual(cmd.call_count,2)
+            for state in (False,True):
+                data=j.glass_pixels(116,38,state,False,False,False)
+                self.assertEqual(data.split(b"\n",3)[3][:3],bytes.fromhex(j.BG[1:]))
+                self.assertNotEqual(data,j.glass_pixels(116,38,state,True,False,False))
+
     def test_app(self):
         for name in ("Canvas","Frame","Button","Label","Text","Scrollbar","Listbox"):
             self.stack.enter_context(patch.object(j.tk,name,side_effect=lambda *a,**k: MagicMock()))
@@ -74,8 +97,8 @@ class Suite(unittest.TestCase):
             a.sky.reset_mock()
             a.paint_home(SimpleNamespace(width=width,height=height))
             self.assertTrue(a.sky.create_text.called)
-            for b in [a.begin,a.resume,*a.shortcuts]:
-                layout=b.place.call_args.kwargs
+            for b in [a.begin,a.resume,a.prefs,*a.shortcuts]:
+                layout=b.canvas.place.call_args.kwargs
                 self.assertLessEqual(layout['width']+layout['x'],width)
                 self.assertLessEqual(layout['height']/2+layout['y'],height)
         a.continue_chat()
