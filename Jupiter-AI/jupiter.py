@@ -118,9 +118,9 @@ from functools import lru_cache
 from math import hypot, exp
 
 @lru_cache(maxsize=36)
-def glass_pixels(w,h,primary,hover,pressed,focused):
+def glass_pixels(w,h,primary,hover,pressed,focused,background=BG):
     """Superfície em PPM com bordas suavizadas, sem depender de Pillow."""
-    bg=bytes.fromhex(BG[1:])
+    bg=bytes.fromhex(background[1:])
     pad=max(2,round(h*.065))
     radius=h/2-pad
     base=(91,210,161) if primary else (24,51,50)
@@ -158,8 +158,10 @@ def glass_pixels(w,h,primary,hover,pressed,focused):
 
 class GlassButton:
     """Botão em cápsula com clique, foco por Tab e ativação por teclado."""
-    def __init__(self,parent,title,command,primary=False):
-        self.canvas=c=tk.Canvas(parent,bg=BG,bd=0,highlightthickness=0,
+    def __init__(self,parent,title,command,primary=False,background=BG):
+        self.background=background
+        self.disabled=False
+        self.canvas=c=tk.Canvas(parent,bg=background,bd=0,highlightthickness=0,
                                 takefocus=True,cursor="hand2",width=1,height=1)
         self.title,self.command,self.primary=title,command,primary
         self.font=("Segoe UI",-14,"bold")
@@ -179,7 +181,8 @@ class GlassButton:
         self.canvas.focus_set()
 
     def activate(self,event):
-        self.command()
+        if not self.disabled:
+            self.command()
         return "break"
 
     def inside(self,event):
@@ -187,21 +190,28 @@ class GlassButton:
         return hypot(max(0,abs(event.x-w/2)-(w-h)/2),event.y-h/2)<=h*.46
 
     def down(self,event):
-        if self.inside(event):
+        if not self.disabled and self.inside(event):
             self.focus_set()
             self.change("pressed",True)
 
     def up(self,event):
         fire=self.pressed and self.inside(event)
         self.change("pressed",False)
-        if fire:
+        if fire and not self.disabled:
             self.command()
 
     def change(self,name,value):
         setattr(self,name,value)
         self.schedule()
 
-    def config(self,text=None,font=None):
+    def config(self,text=None,font=None,command=None,state=None):
+        if command is not None:
+            self.command=command
+        if state is not None:
+            self.disabled=state=="disabled"
+            if self.disabled:
+                self.pressed=False
+            self.canvas.config(cursor="arrow" if self.disabled else "hand2",takefocus=not self.disabled)
         if text is not None:
             self.title=text
         if font:
@@ -223,13 +233,102 @@ class GlassButton:
         if h<12 or w<h:
             return
         c=self.canvas
-        pixels=glass_pixels(w,h,self.primary,self.hover,self.pressed,self.focused)
+        pixels=glass_pixels(w,h,self.primary and not self.disabled,self.hover and not self.disabled,
+                            self.pressed,self.focused and not self.disabled,self.background)
         self.surface=tk.PhotoImage(master=c,data=pixels,format="PPM")
         c.delete("all")
         c.create_image(0,0,anchor="nw",image=self.surface)
         c.create_text(w/2,h/2+int(self.pressed),text=self.title,font=self.font,
-                      fill="#062b21" if self.primary else "#f0fff9")
+                      fill="#93aca6" if self.disabled else "#062b21" if self.primary else "#f0fff9")
 
+
+CHAT="#102324"
+RAIL="#122a29"
+INPUT="#173532"
+
+def glass_frame(c,w,h,px,base,focused=False):
+    """Contorno luminoso com interior uniforme para leitura."""
+    c.delete("rim")
+    if min(w,h)<12:
+        return
+    radius=min(px(24),w/2-1,h/2-1)
+    def layer(i,tint):
+        x,y=i,i
+        X,Y=w-i,h-i
+        r=max(1,radius-i)
+        c.create_polygon(x+r,y,X-r,y,X,y,X,y+r,X,Y-r,X,Y,X-r,Y,
+                         x+r,Y,x,Y,x,Y-r,x,y+r,x,y,
+                         smooth=True,splinesteps=28,fill=tint,outline="",tags="rim")
+    layer(0,GREEN if focused else "#436b62")
+    thickness=max(1,px(1))
+    depth=min(px(10),int(radius)-1)
+    rgb=bytes.fromhex(base[1:])
+    for i in range(thickness,depth+1):
+        strength=(1-i/depth)**3*(.32 if focused else .16)
+        layer(i,"#%02x%02x%02x"%tuple(round(a+(b-a)*strength) for a,b in zip(rgb,(120,218,185))))
+    if w>radius*3:
+        c.create_line(radius,thickness/2,w*.40,thickness/2,
+                      fill="#b2ffdb" if focused else "#82ac9e",width=thickness,tags="rim")
+        c.create_line(w*.70,h-thickness,w-radius,h-thickness,
+                      fill="#4e8976" if focused else "#355f57",width=thickness,tags="rim")
+
+class Panel:
+    def __init__(self,parent,px,base,width=1):
+        self.px,self.color=px,base
+        self.frame=tk.Canvas(parent,bg=BG,highlightthickness=0,bd=0,width=width,height=1)
+        self.inner=tk.Frame(self.frame,bg=base)
+        self.inner.pack(fill="both",expand=True,padx=px(13),pady=px(12))
+        self.focused=False
+        self.frame.bind("<Configure>",lambda e:self.redraw(e.width,e.height))
+
+    def redraw(self,w,h):
+        glass_frame(self.frame,w,h,self.px,self.color,self.focused)
+
+    def focus(self,value):
+        self.focused=value
+        self.redraw(self.frame.winfo_width(),self.frame.winfo_height())
+
+class ScrollTrack:
+    def __init__(self,parent,widget,px,bg):
+        self.widget,self.px=widget,px
+        self.c=tk.Canvas(parent,width=px(10),height=1,bg=bg,bd=0,highlightthickness=0,cursor="hand2")
+        self.c.pack(side="right",fill="y")
+        self.start,self.end,self.offset=0.,1.,0.
+        self.c.bind("<Configure>",lambda e:self.paint())
+        self.c.bind("<Button-1>",self.press)
+        self.c.bind("<B1-Motion>",self.drag)
+        self.c.bind("<MouseWheel>",lambda e:widget.yview_scroll(-3 if e.delta>0 else 3,"units"))
+        widget.configure(yscrollcommand=self.set)
+
+    def set(self,a,b):
+        self.start,self.end=float(a),float(b)
+        self.paint()
+
+    def bounds(self):
+        h=max(1,self.c.winfo_height())
+        size=min(h,max(self.px(24),h*(self.end-self.start)))
+        travel=max(0,h-size)
+        top=travel*self.start/max(1e-9,1-self.end+self.start)
+        return top,size,travel
+
+    def paint(self):
+        self.c.delete("all")
+        top,size,travel=self.bounds()
+        if travel>0:
+            x=self.px(5)
+            self.c.create_line(x,top+self.px(3),x,top+size-self.px(3),
+                               fill="#508879",width=self.px(5),capstyle="round")
+
+    def press(self,e):
+        top,size,_=self.bounds()
+        self.offset=e.y-top if top<=e.y<=top+size else size/2
+        self.drag(e)
+
+    def drag(self,e):
+        _,_,travel=self.bounds()
+        if travel:
+            ratio=min(1,max(0,(e.y-self.offset)/travel))
+            self.widget.yview_moveto(ratio*(1-self.end+self.start))
 
 class App:
     def __init__(self, root):
@@ -266,11 +365,14 @@ class App:
         root.protocol("WM_DELETE_WINDOW",self.close)
 
         def btn(parent,title,fn,side="left",accent=False):
-            b=tk.Button(parent,text=title,command=fn,relief="flat",bd=0,
-                bg=GREEN if accent else "#203636",fg=BG if accent else TEXT,
-                font=("Segoe UI",10,"bold"),cursor="hand2",activebackground="#aeffda",
-                activeforeground=BG,disabledforeground="#77918c",padx=px(10),pady=px(6))
-            b.pack(side=side,padx=px(3),pady=px(4))
+            widths={"☰":40,"⚙":40,"⌂  Início":86,"+ Nova conversa":150,"A+":43,"A−":43,
+                    "Enviar  ↑":106,"Verificar":134,"Renomear":109,"Excluir":87}
+            b=GlassButton(parent,title,fn,accent,parent.cget("bg"))
+            b.width=px(widths[title])
+            b.height=px(40 if accent else 36)
+            b.canvas.config(width=b.width,height=b.height)
+            b.canvas.pack(side=side,padx=px(3),pady=px(2))
+            b.config(font=("Segoe UI",-px(14),"bold"))
             return b
         def line(parent,bg=BG):
             f=tk.Frame(parent,bg=bg)
@@ -286,49 +388,53 @@ class App:
         btn(top,"A−",lambda:self.zoom(-1),"right")
         self.body=tk.Frame(root,bg=BG)
         self.body.pack(fill="both",expand=True)
-        self.side=tk.Frame(self.body,bg=PANEL,width=px(255))
+        self.history_panel=Panel(self.body,px,RAIL,px(260))
+        self.side=self.history_panel.frame
         self.side.pack_propagate(False)
-        tk.Label(self.side,text="HISTÓRICO",fg=DIM,bg=PANEL,font=("Segoe UI",10,"bold")).pack(anchor="w",padx=px(14),pady=px(12))
-        controls=tk.Frame(self.side,bg=PANEL)
+        rail=self.history_panel.inner
+        tk.Label(rail,text="HISTÓRICO",fg=DIM,bg=RAIL,font=("Segoe UI",10,"bold")).pack(anchor="w",padx=px(14),pady=px(12))
+        controls=tk.Frame(rail,bg=RAIL)
         controls.pack(side="bottom",pady=px(8))
         self.rename_btn=btn(controls,"Renomear",self.rename)
         self.delete_btn=btn(controls,"Excluir",self.delete)
-        sb=tk.Scrollbar(self.side)
-        sb.pack(side="right",fill="y")
-        self.list=tk.Listbox(self.side,bg=PANEL,fg=TEXT,bd=0,highlightthickness=0,
+        self.list=tk.Listbox(rail,bg=RAIL,fg=TEXT,bd=0,highlightthickness=0,
             selectbackground="#265047",selectforeground=GREEN,activestyle="none",
-            exportselection=False,yscrollcommand=sb.set,font=("Segoe UI",10))
-        self.list.pack(fill="both",expand=True,padx=px(8))
-        sb.configure(command=self.list.yview)
+            exportselection=False,font=("Segoe UI",10))
+        self.history_scroll=ScrollTrack(rail,self.list,px,RAIL)
+        self.list.pack(fill="both",expand=True,padx=px(3))
         self.list.bind("<<ListboxSelect>>",self.choose)
         self.main=tk.Frame(self.body,bg=BG)
-        bar=line(self.main)
-        self.check=btn(bar,"Verificar",lambda:self.start("check"),"right")
-        self.status=tk.Label(bar,bg=BG,fg=GREEN,font=("Segoe UI",10),anchor="w")
-        self.status.pack(fill="both",expand=True)
-        self.title=tk.Label(self.main,bg=BG,fg=TEXT,anchor="w",font=("Segoe UI",12,"bold"))
-        self.title.pack(fill="x",padx=px(16))
         self.hint=tk.Label(self.main,bg=BG,fg=DIM,font=("Segoe UI",9))
-        self.hint.pack(side="bottom",pady=px(5))
-        box=tk.Frame(self.main,bg=PANEL,highlightthickness=1,highlightbackground="#345850")
-        box.pack(side="bottom",fill="x",padx=px(12),pady=px(4))
+        self.hint.pack(side="bottom",pady=px(4))
+        self.composer=Panel(self.main,px,INPUT)
+        self.composer.frame.pack(side="bottom",fill="x",padx=px(10),pady=(px(8),0))
+        box=self.composer.inner
         self.submit=btn(box,"Enviar  ↑",self.send,"right",True)
-        self.entry=tk.Text(box,height=3,bg=PANEL,fg=TEXT,insertbackground=GREEN,wrap="word",
-                           bd=0,padx=px(12),pady=px(8),undo=True)
+        self.entry=tk.Text(box,height=2,bg=INPUT,fg=TEXT,insertbackground=GREEN,wrap="word",
+                           highlightthickness=0,bd=0,padx=px(6),pady=px(2),undo=True,
+                           selectbackground="#306855",selectforeground=TEXT)
         self.entry.pack(fill="x",expand=True)
-        self.entry.bind("<FocusIn>",lambda e:box.config(highlightbackground=GREEN))
-        self.entry.bind("<FocusOut>",lambda e:box.config(highlightbackground="#345850"))
+        self.entry.bind("<FocusIn>",lambda e:self.composer.focus(True))
+        self.entry.bind("<FocusOut>",lambda e:self.composer.focus(False))
         self.entry.bind("<Return>",self.enter)
-        area=tk.Frame(self.main,bg=BG)
-        area.pack(fill="both",expand=True,padx=px(10),pady=px(4))
-        scroll=tk.Scrollbar(area)
-        scroll.pack(side="right",fill="y")
-        self.chat=tk.Text(area,bg=BG,fg=TEXT,wrap="word",bd=0,padx=px(10),pady=px(8),
-                          spacing2=px(4),yscrollcommand=scroll.set,state="disabled")
+        self.composer.frame.bind("<Button-1>",lambda e:self.entry.focus_set())
+        self.conversation=Panel(self.main,px,CHAT)
+        self.conversation.frame.pack(fill="both",expand=True,padx=px(10))
+        area=self.conversation.inner
+        bar=line(area,CHAT)
+        self.check=btn(bar,"Verificar",lambda:self.start("check"),"right")
+        self.status=tk.Label(bar,bg=CHAT,fg=GREEN,font=("Segoe UI",10),anchor="w")
+        self.status.pack(fill="both",expand=True)
+        self.title=tk.Label(area,bg=CHAT,fg=TEXT,anchor="w",font=("Segoe UI",12,"bold"))
+        self.title.pack(fill="x",padx=px(6))
+        tk.Frame(area,height=px(1),bg="#285048").pack(fill="x",padx=px(6),pady=px(6))
+        self.chat=tk.Text(area,bg=CHAT,fg=TEXT,wrap="word",bd=0,padx=px(8),pady=px(4),
+                          highlightthickness=0,spacing2=px(4),state="disabled",
+                          selectbackground="#306855",selectforeground=TEXT)
+        self.chat_scroll=ScrollTrack(area,self.chat,px,CHAT)
         self.chat.pack(fill="both",expand=True)
-        scroll.config(command=self.chat.yview)
         self.chat.tag_configure("user",foreground="#b5ebd4",spacing1=px(16),spacing3=px(5),justify="right",rmargin=px(12))
-        self.chat.tag_configure("question",background="#1c4038",foreground=TEXT,spacing1=px(8),spacing3=px(8),
+        self.chat.tag_configure("question",foreground="#e0fff0",spacing1=px(8),spacing3=px(8),
                                 lmargin1=px(45),lmargin2=px(45),rmargin=px(12),justify="right")
         self.chat.tag_configure("assistant",foreground=GREEN,spacing1=px(12),spacing3=px(5))
         self.chat.tag_configure("code",background="#172d2d",lmargin1=px(10),lmargin2=px(10))
@@ -522,7 +628,7 @@ class App:
         self.side.pack_forget()
         self.main.pack_forget()
         if visible:
-            self.side.pack(side="left",fill="both" if self.narrow else "y",expand=self.narrow)
+            self.side.pack(side="left",padx=(self.px(10),0),pady=(0,self.px(8)),fill="both" if self.narrow else "y",expand=self.narrow)
         if not visible or not self.narrow:
             self.main.pack(fill="both",expand=True)
 

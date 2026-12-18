@@ -72,6 +72,40 @@ class Suite(unittest.TestCase):
                 self.assertEqual(data.split(b"\n",3)[3][:3],bytes.fromhex(j.BG[1:]))
                 self.assertNotEqual(data,j.glass_pixels(116,38,state,True,False,False))
 
+    def test_panels(self):
+        from types import SimpleNamespace
+        with patch.object(j.tk,"Canvas"),patch.object(j.tk,"Frame"):
+            panel=j.Panel(None,round,j.INPUT)
+            panel.frame.winfo_width.return_value=420
+            panel.frame.winfo_height.return_value=74
+            panel.focus(True)
+            self.assertTrue(panel.focused)
+            self.assertEqual(panel.frame.create_polygon.call_args_list[0].kwargs["fill"],j.GREEN)
+            panel.focus(False)
+            self.assertFalse(panel.focused)
+            text=MagicMock()
+            scroll=j.ScrollTrack(None,text,round,j.CHAT)
+            scroll.c.winfo_height.return_value=200
+            scroll.set("0","0.5")
+            scroll.press(SimpleNamespace(y=10))
+            scroll.drag(SimpleNamespace(y=110))
+            text.yview_moveto.assert_called_with(0.5)
+            scroll.set("0","1")
+            self.assertEqual(scroll.bounds()[2],0)
+
+    def test_chat_button(self):
+        with patch.object(j.tk,"Canvas"):
+            fn=MagicMock()
+            b=j.GlassButton(None,"Enviar",fn,True,j.INPUT)
+            b.config(state="disabled")
+            b.activate(None)
+            fn.assert_not_called()
+            stop=MagicMock()
+            b.config(text="Parar",command=stop,state="normal")
+            b.activate(None)
+            stop.assert_called_once()
+            self.assertEqual(j.glass_pixels(106,40,True,False,False,False,j.INPUT).split(b"\n",3)[3][:3],bytes.fromhex(j.INPUT[1:]))
+
     def test_app(self):
         for name in ("Canvas","Frame","Button","Label","Text","Scrollbar","Listbox"):
             self.stack.enter_context(patch.object(j.tk,name,side_effect=lambda *a,**k: MagicMock()))
