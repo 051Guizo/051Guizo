@@ -1,14 +1,14 @@
 {
-  "version": "1.4.2",
-  "notes": "Vidro verde no chat, histórico e campo de mensagem. Botões arredondados, foco luminoso e rolagem fina.",
+  "version": "1.4.3",
+  "notes": "Vidro verde no chat e histórico, campo com destaque, ícone do planeta e atalho sem console em Ajustes.",
   "files": {
-    "jupiter.py": "78bdbe0f17b48e92830818ebb0dcb9e78397183a779f883e2eb5f456320ded2b",
+    "jupiter.py": "89d0b05d69b94e6155c6ab6e8264c3647d99b8055affd0f9967f225af704fc80",
     "conversas.py": "c3679aeec9f9b4d62914450614caf9803a1debbab323f0cd1f9eadd7720b6a84",
     "formato.py": "f94300b48ec4085aa2a2e48ed76221eecf4828e3d2675fc405c1ca68905268de",
     "atualizador.py": "bd95795b307fd80553ca560e543f71007b4c3bebf131d37a5a4b997db11db9eb",
-    "painel.py": "377ebe8a69b4e1d2101be80b3acc162ff2ed38ed9702caaededc2fd59df8fa3a",
+    "painel.py": "f24993ccfd47da77d6f46cf8868ef7aa526c6be473170708097172f43185b5a6",
     "Restaurar.bat": "8b3be6a1b228645c2058687723d2236dd7d0176334f2bb5b27dd5460c9c2090f",
-    "Iniciar.bat": "3803c62f4884f4fd13c14cf25231352a099a0d1a2e1c6042aa01a908f180ca40",
-    "testes.py": "79c9c11038bf31a30bdf42e6d156cade0b5634a9c12759a5bc2fffbf3d23077f"
+    "Iniciar.bat": "9852ce991fbba881d2a73d47568dcf59568a5c44397cf5f458402d081f817241",
+    "testes.py": "58ea447857459b76cf48da662f61a21e2364a902bf6b177bf557663a8e0a931b"
   }
 }

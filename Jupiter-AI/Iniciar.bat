@@ -10,12 +10,12 @@ if not exist "jupiter.py" (
 set "PYTHONUTF8=1"
 py -3 -c "import sys,tkinter; assert sys.version_info >= (3,10)" >nul 2>&1
 if not errorlevel 1 (
- py -3 jupiter.py
+ py -3 -c "import sys,subprocess,pathlib; w=pathlib.Path(sys.executable).with_name('pythonw.exe'); subprocess.Popen([str(w),str(pathlib.Path('jupiter.py').absolute())])"
  goto fim
 )
 python -c "import sys,tkinter; assert sys.version_info >= (3,10)" >nul 2>&1
 if not errorlevel 1 (
- python jupiter.py
+ python -c "import sys,subprocess,pathlib; w=pathlib.Path(sys.executable).with_name('pythonw.exe'); subprocess.Popen([str(w),str(pathlib.Path('jupiter.py').absolute())])"
  goto fim
 )
 echo Instale Python 3.10 ou superior com Tcl/Tk e adicione Python ao PATH.

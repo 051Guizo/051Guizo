@@ -2,7 +2,7 @@
 
 Assistente de conversa local em português para Windows. A interface é feita em Python com Tkinter, as mensagens são geradas pelo Ollama e as conversas ficam em SQLite.
 
-**Versão 1.4.2** · Python 3.10+ · Tkinter · SQLite · Ollama
+**Versão 1.4.3** · Python 3.10+ · Tkinter · SQLite · Ollama
 
 ## Tela inicial
  
@@ -13,6 +13,10 @@ A Júpiter abre com uma apresentação e permite iniciar uma conversa ou continu
 ## Conversa e histórico
 
 O chat, a barra de histórico e o campo de mensagem usam painéis arredondados em verde, com reflexos simulados. A borda do campo fica mais clara ao receber o foco. Os botões aceitam Tab, Enter e Espaço. O menu ☰ alterna o histórico em janelas estreitas.
+
+## Atalho para Windows
+
+Em Ajustes, escolha **Criar atalho na área de trabalho**. O aplicativo usa o Windows PowerShell e o componente WScript.Shell para criar um atalho local para pythonw.exe. O ícone é desenhado pelo Python em sete tamanhos e fica na pasta de dados do usuário. Se mover a instalação de lugar, refaça o atalho. A abertura direta pelo atalho dispensa o console. O iniciador em lote ainda pode exibir o terminal brevemente. Para diagnosticar problemas use `py -3 jupiter.py` no PowerShell dentro da pasta do projeto.
 
 ## O problema
 
@@ -40,7 +44,7 @@ Queria evoluir uma assistente no meu notebook sem substituir a pasta inteira a c
 
 Abra **Iniciar.bat → ⚙** e escolha **Verificar no GitHub** ou **Instalar atualização local (.zip)**. Selecione o ZIP incremental sem extrair. Use somente pacotes de origem confiável. A opção de restauração fica disponível depois da primeira atualização nessa pasta.
 
-Quem usa a versão 1.3.0 ou 1.3.1 pode verificar atualizações pelo GitHub para receber a versão 1.4.2. A versão 1.2 precisa do instalador incremental inicial.
+Quem usa a versão 1.3.0 ou 1.3.1 pode verificar atualizações pelo GitHub para receber a versão 1.4.3. A versão 1.2 precisa do instalador incremental inicial.
 
 A consulta automática vem desligada. Quando ativada em ⚙, consulta o ramo main do repositório público configurado. Cada verificação lê a revisão e o manifesto. O aplicativo solicita confirmação e baixa somente os módulos alterados daquela revisão. Verifica o conteúdo e a sintaxe Python antes de gravar. Um backup local permite desfazer a última troca.
 

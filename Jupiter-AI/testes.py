@@ -72,6 +72,29 @@ class Suite(unittest.TestCase):
                 self.assertEqual(data.split(b"\n",3)[3][:3],bytes.fromhex(j.BG[1:]))
                 self.assertNotEqual(data,j.glass_pixels(116,38,state,True,False,False))
 
+    def test_icon(self):
+        import painel,struct
+        data=painel.icon_bytes()
+        self.assertEqual(struct.unpack_from("<HHH",data),(0,1,7))
+        for i,n in enumerate((16,24,32,48,64,128,256)):
+            w,h,_,_,_,_,length,start=struct.unpack_from("<BBBBHHII",data,6+16*i)
+            self.assertEqual((w or 256,h or 256),(n,n))
+            self.assertEqual(data[start:start+4],b"\x89PNG")
+            self.assertEqual(struct.unpack_from(">II",data,start+16),(n,n))
+            self.assertLessEqual(start+length,len(data))
+
+    def test_shortcut(self):
+        import painel
+        from types import SimpleNamespace
+        fake=SimpleNamespace(name="nt",environ={"SystemRoot":"Windows"})
+        for f in ["pythonw.exe","jupiter.py","painel.py"]:
+            (self.path/f).touch()
+        with patch.object(painel,"os",fake), patch.object(painel.sys,"executable",str(self.path/"python.exe")), patch.object(painel,"icon_path",return_value=self.path/"Jupiter.ico"), patch.object(painel.subprocess,"CREATE_NO_WINDOW",0,create=True), patch.object(painel.subprocess,"run",return_value=SimpleNamespace(returncode=0,stdout="Júpiter.lnk")) as run:
+            self.assertEqual(painel.make_shortcut(self.path),"Júpiter.lnk")
+            env=run.call_args.kwargs["env"]
+            self.assertEqual(env["JUPITER_PYTHON"],str(self.path/"pythonw.exe"))
+            self.assertEqual(env["JUPITER_SCRIPT"],str(self.path/"jupiter.py"))
+
     def test_panels(self):
         from types import SimpleNamespace
         with patch.object(j.tk,"Canvas"),patch.object(j.tk,"Frame"):

@@ -5,7 +5,7 @@ import sqlite3
 from datetime import date, timedelta
 from tkinter import simpledialog
 from conversas import Store
-from painel import Painel
+from painel import Painel, set_window_icon
 from formato import render
 import json
 import threading
@@ -894,6 +894,11 @@ if __name__=="__main__":
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
         except (AttributeError, OSError):
             ctypes.windll.user32.SetProcessDPIAware()
+        try:
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("JupiterAI.Desktop.Local")
+        except (AttributeError,OSError):
+            pass
     window=tk.Tk()
+    set_window_icon(window)
     App(window)
     window.mainloop()
